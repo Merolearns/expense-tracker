@@ -56,3 +56,11 @@ def test_non_finite_amounts_are_rejected(tmp_path):
     # rejected before any command runs, so the database was never created
     import os
     assert not os.path.exists(db_path)
+
+
+def test_recurring_rejects_zero_lookback(tmp_path):
+    # --lookback 0 used to return every month's charges: sorted(months)
+    # [-0:] is the whole list, so "no months" silently meant "all months"
+    db_path = str(tmp_path / "t.db")
+    with pytest.raises(SystemExit, match="lookback_months must be at least 1"):
+        tracker.main(["--db", db_path, "recurring", "--lookback", "0"])

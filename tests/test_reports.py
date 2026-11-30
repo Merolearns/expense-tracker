@@ -206,3 +206,21 @@ def test_import_handles_excel_bom(conn, tmp_path):
     imported, skipped = db.import_csv(conn, str(csv_file))
     assert (imported, skipped) == (2, 0)
     assert db.grand_total(conn) == pytest.approx(22.49)
+
+
+def test_recurring_ignores_months_outside_the_calendar_window(conn):
+    # a gap in the history used to let a charge from 9 months back count
+    # as "last 6 months", because only months with expenses were counted
+    for month in ("2026-08", "2026-09", "2026-10"):
+        db.add_expense(conn, 1450.0, "rent", "", f"{month}-01")
+    db.add_expense(conn, 1450.0, "rent", "", "2026-01-01")
+    hits = db.recurring(conn)
+    assert ("rent", 1450.0, 3) in hits
+
+
+def test_recurring_rejects_non_positive_window(conn):
+    seed_recurring(conn)
+    with pytest.raises(ValueError, match="min_months must be at least 1"):
+        db.recurring(conn, min_months=0)
+    with pytest.raises(ValueError, match="lookback_months must be at least 1"):
+        db.recurring(conn, lookback_months=0)

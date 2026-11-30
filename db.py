@@ -162,16 +162,33 @@ def recurring(conn, min_months=3, lookback_months=6):
 
     Returns [(category, amount, n_months)] for (category, amount) pairs
     seen in at least min_months distinct months out of the most recent
-    lookback_months that have any expenses. Sorted by amount, largest
-    first. Amounts are compared to the cent, so a $12.99 subscription
-    that bumps to $13.99 stops matching and stands out instead of
-    hiding inside an average.
+    lookback_months calendar months ending at the latest month with any
+    expenses. Sorted by amount, largest first. Amounts are compared to
+    the cent, so a $12.99 subscription that bumps to $13.99 stops
+    matching and stands out instead of hiding inside an average.
     """
+    if min_months < 1:
+        raise ValueError("min_months must be at least 1")
+    if lookback_months < 1:
+        raise ValueError("lookback_months must be at least 1")
     months = {
         r["month"]
         for r in conn.execute("SELECT substr(date, 1, 7) AS month FROM expenses")
     }
-    recent = set(sorted(months)[-lookback_months:])
+    if not months:
+        return []
+    # The window is the last lookback_months calendar months ending at
+    # the latest month with expenses. Counting back over months that
+    # have expenses used to let a charge from 9 months back count as
+    # "last 6 months" whenever the history had a gap, and lookback 0
+    # silently meant "all months" (sorted(months)[-0:] is the whole list).
+    latest = max(months)
+    year, month = int(latest[:4]), int(latest[5:7])
+    end = year * 12 + (month - 1)
+    recent = {
+        f"{(end - back) // 12:04d}-{(end - back) % 12 + 1:02d}"
+        for back in range(lookback_months)
+    }
     seen = {}
     for row in conn.execute("SELECT category, amount, substr(date, 1, 7) AS month FROM expenses"):
         if row["month"] not in recent:

@@ -100,8 +100,12 @@ def cmd_export(args):
 
 def cmd_recurring(args):
     conn = db.connect(args.db)
-    print(reports.recurring(conn, min_months=args.min_months,
-                            lookback_months=args.lookback))
+    try:
+        print(reports.recurring(conn, min_months=args.min_months,
+                                lookback_months=args.lookback))
+    except ValueError as e:
+        # --lookback 0 / --min-months 0 are nonsense, not empty results
+        sys.exit(f"error: {e}")
 
 
 def cmd_chart(args):
