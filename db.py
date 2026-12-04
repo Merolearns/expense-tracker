@@ -33,11 +33,20 @@ def connect(path):
     return conn
 
 
+def _canonical_category(category):
+    # Categories are matched case-insensitively everywhere (totals,
+    # budgets, filters), so store one canonical form: "Groceries" logged
+    # on Monday and "groceries" on Friday are the same category, but
+    # keeping both spellings split the totals and hid the capitalized
+    # rows from the budget check entirely.
+    return category.strip().lower()
+
+
 def add_expense(conn, amount, category, note="", date=None):
     """Insert an expense, return its new id."""
     cur = conn.execute(
         "INSERT INTO expenses (amount, category, note, date) VALUES (?, ?, ?, ?)",
-        (amount, category.strip(), note, date),
+        (amount, _canonical_category(category), note, date),
     )
     conn.commit()
     return cur.lastrowid
@@ -51,8 +60,10 @@ def list_expenses(conn, month=None, category=None):
         where.append("substr(date, 1, 7) = ?")
         params.append(month)
     if category:
-        where.append("category = ?")
-        params.append(category)
+        # lower() on both sides so the filter also matches rows stored
+        # before categories were canonicalized to lowercase
+        where.append("lower(category) = ?")
+        params.append(_canonical_category(category))
     if where:
         query += " WHERE " + " AND ".join(where)
     query += " ORDER BY date DESC, id DESC"
@@ -61,12 +72,14 @@ def list_expenses(conn, month=None, category=None):
 
 def category_totals(conn, month=None):
     """(category, total) pairs for the given month (or all time), biggest first."""
-    query = "SELECT category, SUM(amount) AS total FROM expenses"
+    # group on lower(category) so pre-canonicalization rows stored as
+    # "Groceries" merge with "groceries" instead of splitting the total
+    query = "SELECT lower(category) AS category, SUM(amount) AS total FROM expenses"
     params = []
     if month:
         query += " WHERE substr(date, 1, 7) = ?"
         params.append(month)
-    query += " GROUP BY category ORDER BY total DESC"
+    query += " GROUP BY lower(category) ORDER BY total DESC"
     return [(row["category"], row["total"]) for row in conn.execute(query, params)]
 
 
@@ -84,14 +97,18 @@ def set_budget(conn, category, amount):
     conn.execute(
         "INSERT INTO budgets (category, amount) VALUES (?, ?) "
         "ON CONFLICT(category) DO UPDATE SET amount = excluded.amount",
-        (category.strip(), amount),
+        (_canonical_category(category), amount),
     )
     conn.commit()
 
 
 def get_budgets(conn):
     """[(category, amount)] sorted by category."""
-    rows = conn.execute("SELECT category, amount FROM budgets ORDER BY category").fetchall()
+    # lower() so a budget stored as "Groceries" before canonicalization
+    # still lines up with the lowercase keys category_totals() returns
+    rows = conn.execute(
+        "SELECT lower(category) AS category, amount FROM budgets ORDER BY category"
+    ).fetchall()
     return [(r["category"], r["amount"]) for r in rows]
 
 
@@ -193,7 +210,7 @@ def recurring(conn, min_months=3, lookback_months=6):
     for row in conn.execute("SELECT category, amount, substr(date, 1, 7) AS month FROM expenses"):
         if row["month"] not in recent:
             continue
-        key = (row["category"].strip(), round(row["amount"], 2))
+        key = (row["category"].strip().lower(), round(row["amount"], 2))
         seen.setdefault(key, set()).add(row["month"])
     return sorted(
         ((cat, amt, len(ms)) for (cat, amt), ms in seen.items() if len(ms) >= min_months),

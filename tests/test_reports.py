@@ -224,3 +224,42 @@ def test_recurring_rejects_non_positive_window(conn):
         db.recurring(conn, min_months=0)
     with pytest.raises(ValueError, match="lookback_months must be at least 1"):
         db.recurring(conn, lookback_months=0)
+
+
+def test_category_case_is_canonicalized(conn):
+    # "Groceries" and "groceries" used to be two categories: the totals
+    # split, and the capitalized rows were invisible to the budget check
+    # (a $40 Groceries run never counted against the groceries budget).
+    db.add_expense(conn, 40.0, "Groceries", "weekly run", "2026-10-03")
+    db.add_expense(conn, 60.0, "groceries", "costco", "2026-10-15")
+    db.add_expense(conn, 5.0, " GROCERIES ", "snacks", "2026-10-20")
+    assert dict(db.category_totals(conn, month="2026-10")) == {"groceries": 105.0}
+    db.set_budget(conn, "Groceries", 80.0)
+    text = reports.budget_check(conn, "2026-10")
+    assert "$105.00" in text and "OVER" in text
+
+
+def test_category_filter_ignores_case(conn):
+    seed(conn)
+    assert len(db.list_expenses(conn, category="GROCERIES")) == 3
+    assert len(db.list_expenses(conn, category="Groceries")) == 3
+
+
+def test_totals_merge_pre_canonicalization_rows(conn):
+    # rows stored before categories were lowercased keep their spelling
+    # in the table; totals and budgets must still merge them
+    conn.execute(
+        "INSERT INTO expenses (amount, category, note, date) VALUES (?, ?, ?, ?)",
+        (30.0, "Coffee", "beans", "2026-10-02"),
+    )
+    conn.execute(
+        "INSERT INTO expenses (amount, category, note, date) VALUES (?, ?, ?, ?)",
+        (10.0, "coffee", "cup", "2026-10-09"),
+    )
+    conn.execute(
+        "INSERT INTO budgets (category, amount) VALUES (?, ?)", ("Coffee", 35.0)
+    )
+    conn.commit()
+    assert dict(db.category_totals(conn, month="2026-10")) == {"coffee": 40.0}
+    assert db.get_budgets(conn) == [("coffee", 35.0)]
+    assert len(db.list_expenses(conn, category="coffee")) == 2
