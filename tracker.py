@@ -10,6 +10,7 @@ Examples:
     python tracker.py recurring      # charges that repeat most months
 """
 import argparse
+import csv
 import datetime
 import math
 import re
@@ -86,6 +87,10 @@ def cmd_import(args):
     except FileNotFoundError:
         # A missing file used to die with a bare traceback; say so plainly.
         sys.exit(f"error: no such file: {args.file}")
+    except (UnicodeDecodeError, csv.Error):
+        # Binary/non-UTF-8 file (or an oversized field): same clean error
+        # the web import route gives, not a traceback.
+        sys.exit(f"error: {args.file} doesn't look like a CSV file")
     msg = f"Imported {imported} expense(s) from {args.file}."
     if skipped:
         msg += f" Skipped {skipped} bad row(s)."

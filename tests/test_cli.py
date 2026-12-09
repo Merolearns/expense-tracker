@@ -45,6 +45,16 @@ def test_import_missing_file_is_a_clean_error_not_a_traceback(tmp_path):
         tracker.cmd_import(args)
 
 
+def test_import_binary_file_is_a_clean_error_not_a_traceback(tmp_path):
+    # a PNG renamed .csv died with a UnicodeDecodeError traceback; the
+    # web import route already turns this into a friendly error
+    bad = tmp_path / "photo.csv"
+    bad.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x01\x02garbage")
+    args = argparse.Namespace(db=str(tmp_path / "t.db"), file=str(bad))
+    with pytest.raises(SystemExit, match="doesn't look like a CSV"):
+        tracker.cmd_import(args)
+
+
 def test_non_finite_amounts_are_rejected(tmp_path):
     # float() parses "nan"/"inf", and nan <= 0 is False, so both used to
     # be saved -- a NaN expense corrupts every total that touches it.
