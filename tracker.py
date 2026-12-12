@@ -194,6 +194,14 @@ def main(argv=None):
     # read $nan -- same guard the web form in app.py already has.
     if amount is not None and (not math.isfinite(amount) or amount <= 0):
         sys.exit("error: amount must be positive")
+    # the web form and CSV import both reject a missing category, but
+    # the CLI stored "   " as the empty-string category (canonicalizing
+    # strips it), leaving money under a blank row in every report.
+    # list --category is a filter, so only the write commands check.
+    category = getattr(args, "category", None)
+    if args.command in ("add", "budget") and category is not None \
+            and not category.strip():
+        sys.exit("error: category must not be empty")
     args.func(args)
 
 

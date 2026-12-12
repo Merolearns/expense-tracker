@@ -74,3 +74,15 @@ def test_recurring_rejects_zero_lookback(tmp_path):
     db_path = str(tmp_path / "t.db")
     with pytest.raises(SystemExit, match="lookback_months must be at least 1"):
         tracker.main(["--db", db_path, "recurring", "--lookback", "0"])
+
+
+def test_blank_category_is_rejected(tmp_path):
+    # the web form and CSV import reject a missing category, but the
+    # CLI stored "   " as the empty-string category, leaving money
+    # under a blank row in summary/budget reports
+    db_path = str(tmp_path / "t.db")
+    for argv in (["add", "10", "   "], ["budget", "set", "  ", "100"]):
+        with pytest.raises(SystemExit, match="category must not be empty"):
+            tracker.main(["--db", db_path] + argv)
+    import os
+    assert not os.path.exists(db_path)
