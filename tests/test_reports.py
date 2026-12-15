@@ -263,3 +263,18 @@ def test_totals_merge_pre_canonicalization_rows(conn):
     assert dict(db.category_totals(conn, month="2026-10")) == {"coffee": 40.0}
     assert db.get_budgets(conn) == [("coffee", 35.0)]
     assert len(db.list_expenses(conn, category="coffee")) == 2
+
+
+def test_resetting_budget_replaces_pre_canonicalization_row(conn):
+    # the budgets primary key is case-sensitive, so re-setting "coffee"
+    # used to insert a second row next to the legacy "Coffee" one and
+    # the report showed the category twice with opposite verdicts
+    conn.execute(
+        "INSERT INTO budgets (category, amount) VALUES (?, ?)", ("Coffee", 80.0)
+    )
+    conn.commit()
+    db.add_expense(conn, 60.0, "coffee", "beans", "2026-10-03")
+    db.set_budget(conn, "coffee", 50.0)
+    assert db.get_budgets(conn) == [("coffee", 50.0)]
+    text = reports.budget_check(conn, "2026-10")
+    assert text.count("coffee") == 1 and "OVER" in text

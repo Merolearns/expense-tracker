@@ -94,10 +94,17 @@ def grand_total(conn, month=None):
 
 def set_budget(conn, category, amount):
     """Create or overwrite the monthly budget for a category."""
+    canonical = _canonical_category(category)
+    # The primary key is case-sensitive, so the upsert below never fires
+    # against a budget stored as "Coffee" before canonicalization --
+    # setting "coffee" added a second row and reports showed the
+    # category twice, once ok and once OVER. Clear variants first.
     conn.execute(
-        "INSERT INTO budgets (category, amount) VALUES (?, ?) "
-        "ON CONFLICT(category) DO UPDATE SET amount = excluded.amount",
-        (_canonical_category(category), amount),
+        "DELETE FROM budgets WHERE lower(trim(category)) = ?", (canonical,)
+    )
+    conn.execute(
+        "INSERT INTO budgets (category, amount) VALUES (?, ?)",
+        (canonical, amount),
     )
     conn.commit()
 
