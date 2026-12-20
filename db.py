@@ -119,6 +119,17 @@ def get_budgets(conn):
     return [(r["category"], r["amount"]) for r in rows]
 
 
+def _csv_safe(value):
+    # Spreadsheet formula injection: a text cell starting with =, +, -
+    # or @ (or a tab/CR, which some parsers skip before the trigger
+    # char) is run as a formula when the export is opened in Excel or
+    # Sheets. Notes and categories are free text, so prefix those cells
+    # with a quote to keep them plain text.
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
 def export_csv(conn, path):
     """Dump all expenses to a CSV file. Returns the number of rows written."""
     rows = conn.execute(
@@ -127,7 +138,9 @@ def export_csv(conn, path):
     with open(path, "w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["id", "amount", "category", "note", "date"])
-        writer.writerows([tuple(r) for r in rows])
+        writer.writerows(
+            [tuple(_csv_safe(v) for v in tuple(r)) for r in rows]
+        )
     return len(rows)
 
 

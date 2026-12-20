@@ -278,3 +278,21 @@ def test_resetting_budget_replaces_pre_canonicalization_row(conn):
     assert db.get_budgets(conn) == [("coffee", 50.0)]
     text = reports.budget_check(conn, "2026-10")
     assert text.count("coffee") == 1 and "OVER" in text
+
+
+def test_export_csv_neutralizes_formula_cells(conn, tmp_path):
+    # a note/category starting with =, +, - or @ is executed as a
+    # formula when the export is opened in a spreadsheet -- the export
+    # prefixes those cells so they stay plain text
+    import csv as csv_mod
+
+    db.add_expense(conn, 5.0, "@misc", "=2+5", "2026-10-03")
+    db.add_expense(conn, 5.0, "food", "normal note", "2026-10-04")
+    path = tmp_path / "out.csv"
+    assert db.export_csv(conn, str(path)) == 2
+    with open(path, newline="") as f:
+        rows = list(csv_mod.DictReader(f))
+    assert rows[0]["category"] == "'@misc"
+    assert rows[0]["note"] == "'=2+5"
+    assert rows[1]["category"] == "food"
+    assert rows[1]["note"] == "normal note"
