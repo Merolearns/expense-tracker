@@ -208,6 +208,21 @@ def test_import_handles_excel_bom(conn, tmp_path):
     assert db.grand_total(conn) == pytest.approx(22.49)
 
 
+def test_import_handles_capitalized_headers(conn, tmp_path):
+    csv_file = tmp_path / "expenses.csv"
+    # exports from other tools write "Amount" or " Category " -- the
+    # raw header names made row["amount"] raise KeyError, so every
+    # row was skipped as a bad row and a good file imported nothing
+    csv_file.write_text(
+        "Amount, Category ,Note,DATE\n"
+        "12.5,groceries,ok,2026-10-01\n"
+        "9.99,coffee,ok,2026-10-02\n"
+    )
+    imported, skipped = db.import_csv(conn, str(csv_file))
+    assert (imported, skipped) == (2, 0)
+    assert db.grand_total(conn) == pytest.approx(22.49)
+
+
 def test_recurring_ignores_months_outside_the_calendar_window(conn):
     # a gap in the history used to let a charge from 9 months back count
     # as "last 6 months", because only months with expenses were counted

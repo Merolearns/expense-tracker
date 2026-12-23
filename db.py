@@ -156,7 +156,16 @@ def import_csv(conn, path):
     # the first header came out as "\ufeffamount" and every row was
     # skipped as a bad row even though the file was fine.
     with open(path, newline="", encoding="utf-8-sig") as f:
-        for row in csv.DictReader(f):
+        reader = csv.DictReader(f)
+        # Exports from other tools often write "Amount" or " amount ",
+        # and the raw header names made row["amount"] raise KeyError,
+        # so every row was skipped as a bad row and a good file
+        # imported nothing. Normalize to the lowercase names used below.
+        if reader.fieldnames:
+            reader.fieldnames = [
+                (name or "").strip().lower() for name in reader.fieldnames
+            ]
+        for row in reader:
             try:
                 amount = float(row["amount"])
                 category = (row.get("category") or "").strip()
